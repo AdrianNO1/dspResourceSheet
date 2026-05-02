@@ -118,6 +118,15 @@ export type ProductionSiteView = {
   mixedIlsBins: MixedIlsBin[];
 };
 
+export type ProductionItemMissingInput = {
+  itemKey: string;
+  displayName: string;
+  requiredPerMinute: number;
+  coveragePerMinute: number;
+  shortagePerMinute: number;
+  coveragePercent: number;
+};
+
 export type ProductionItemSummary = {
   itemKey: string;
   displayName: string;
@@ -125,6 +134,8 @@ export type ProductionItemSummary = {
   activeSiteCount: number;
   siteCount: number;
   coveragePercent: number;
+  shortagePerMinute: number;
+  missingInputs: ProductionItemMissingInput[];
   hasShortage: boolean;
   plannedLineCount: number;
   plannedMachineCount: number;
@@ -219,6 +230,17 @@ type ProjectContext = {
 function roundUp(value: number, decimals: number) {
   const factor = 10 ** decimals;
   return Math.ceil(value * factor - 1e-9) / factor;
+}
+
+function formatShortageCoveragePercent(value: number, decimals: number) {
+  const factor = 10 ** decimals;
+  const rounded = Math.round(value * factor) / factor;
+  const capped = value < 100 && rounded >= 100 ? (factor * 100 - 1) / factor : rounded;
+  return `${capped}`;
+}
+
+function formatThroughput(value: number) {
+  return `${roundUp(value, 2)}`;
 }
 
 function normalizeKey(value: string) {
@@ -827,6 +849,53 @@ function getWarningRelatedSites(data: BootstrapData, context: ProjectContext, pr
     .sort((left, right) => right.throughputPerMinute - left.throughputPerMinute || left.displayName.localeCompare(right.displayName));
 }
 
+function getMissingInputs(dependencies: ProductionSiteDependencyView[]) {
+  const missingInputs = new Map<string, ProductionItemMissingInput>();
+
+  for (const dependency of dependencies) {
+    if (dependency.shortagePerMinute <= 1e-9) {
+      continue;
+    }
+
+    const existing = missingInputs.get(dependency.dependency.item_key);
+    if (existing) {
+      existing.requiredPerMinute += dependency.requiredPerMinute;
+      existing.coveragePerMinute += dependency.coveragePerMinute;
+      existing.shortagePerMinute += dependency.shortagePerMinute;
+      existing.coveragePercent =
+        existing.requiredPerMinute > 0
+          ? Math.min(100, existing.coveragePerMinute / existing.requiredPerMinute * 100)
+          : 100;
+      continue;
+    }
+
+    missingInputs.set(dependency.dependency.item_key, {
+      itemKey: dependency.dependency.item_key,
+      displayName: dependency.dependency.display_name,
+      requiredPerMinute: dependency.requiredPerMinute,
+      coveragePerMinute: dependency.coveragePerMinute,
+      shortagePerMinute: dependency.shortagePerMinute,
+      coveragePercent: dependency.coveragePercent,
+    });
+  }
+
+  return Array.from(missingInputs.values())
+    .sort((left, right) => right.shortagePerMinute - left.shortagePerMinute || left.displayName.localeCompare(right.displayName));
+}
+
+function formatMissingInputs(missingInputs: ProductionItemMissingInput[]) {
+  if (missingInputs.length === 0) {
+    return "";
+  }
+
+  const shownInputs = missingInputs
+    .slice(0, 3)
+    .map((input) => `${input.displayName} (${formatThroughput(input.shortagePerMinute)} / min)`)
+    .join(", ");
+  const remainingCount = missingInputs.length - 3;
+  return remainingCount > 0 ? `${shownInputs}, +${remainingCount} more` : shownInputs;
+}
+
 function buildWarnings(
   data: BootstrapData,
   projectId: string,
@@ -1003,12 +1072,13 @@ function buildWarnings(
   }
 
   for (const item of itemSummaries.filter((entry) => entry.hasShortage)) {
+    const missingInputs = formatMissingInputs(item.missingInputs);
     warnings.push({
       id: `shortage:${item.itemKey}`,
       kind: "shortage",
       severity: "warning",
       title: `${item.displayName} has uncovered inputs`,
-      detail: `Input coverage is ${roundUp(item.coveragePercent, 1)}% for the currently placed production sites.`,
+      detail: `Input coverage is ${formatShortageCoveragePercent(item.coveragePercent, 1)}% for the currently placed production sites. Missing ${formatThroughput(item.shortagePerMinute)} / min${missingInputs ? `: ${missingInputs}.` : "."}`,
       itemKey: item.itemKey,
     });
   }
@@ -1160,6 +1230,8 @@ export function buildProductionPlanner(data: BootstrapData, projectId: string | 
     );
     const totalRequired = dependencies.reduce((sum, dependency) => sum + dependency.requiredPerMinute, 0);
     const totalCovered = dependencies.reduce((sum, dependency) => sum + dependency.coveragePerMinute, 0);
+    const missingInputs = getMissingInputs(dependencies);
+    const shortagePerMinute = missingInputs.reduce((sum, input) => sum + input.shortagePerMinute, 0);
     return {
       itemKey: item.item_key,
       displayName: item.display_name,
@@ -1167,7 +1239,9 @@ export function buildProductionPlanner(data: BootstrapData, projectId: string | 
       activeSiteCount: relatedSites.filter((siteView) => Number(siteView.site.is_finished) === 1).length,
       siteCount: relatedSites.length,
       coveragePercent: totalRequired > 0 ? Math.min(100, totalCovered / totalRequired * 100) : 100,
-      hasShortage: dependencies.some((dependency) => dependency.shortagePerMinute > 1e-9),
+      shortagePerMinute,
+      missingInputs,
+      hasShortage: shortagePerMinute > 1e-9,
       plannedLineCount: metrics.lineCount,
       plannedMachineCount: metrics.machineCount,
     };

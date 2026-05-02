@@ -175,4 +175,70 @@ describe("buildProductionPlanner", () => {
     expect(siteA?.dependencies[0]?.beltsPerLine).toBe(0.92);
     expect(summaryA?.plannedLineCount).toBe(28);
   });
+
+  it("does not round shortage warning coverage up to 100%", () => {
+    const input = createImportedItem({
+      item_key: "input-a",
+      display_name: "Input A",
+      imported_throughput_per_minute: 1000,
+      dependencies: [],
+    });
+    const output = createImportedItem({
+      item_key: "output-a",
+      display_name: "Output A",
+      imported_throughput_per_minute: 1000,
+      dependencies: [{
+        item_key: "input-a",
+        display_name: "Input A",
+        dependency_type: "crafted",
+        per_unit_ratio: 1,
+        imported_demand_per_minute: 1000,
+      }],
+    });
+
+    const data = createBaseData();
+    data.projectImportedItems = [input, output];
+    data.productionSites = [
+      {
+        id: "site-input",
+        project_id: "project-1",
+        item_key: "input-a",
+        throughput_per_minute: 999.82,
+        solar_system_id: "system-1",
+        planet_id: "planet-1",
+        outbound_ils_count: 0,
+        line_divisible_by: null,
+        same_system_warp_item_keys: [],
+        is_finished: 1,
+        created_at: "2026-04-18T08:00:00.000Z",
+      },
+      {
+        id: "site-output",
+        project_id: "project-1",
+        item_key: "output-a",
+        throughput_per_minute: 1000,
+        solar_system_id: "system-1",
+        planet_id: "planet-1",
+        outbound_ils_count: 0,
+        line_divisible_by: null,
+        same_system_warp_item_keys: [],
+        is_finished: 1,
+        created_at: "2026-04-18T08:01:00.000Z",
+      },
+    ];
+
+    const planner = buildProductionPlanner(data, "project-1");
+    const warning = planner.warnings.find((entry) => entry.id === "shortage:output-a");
+    const summary = planner.itemSummaries.find((entry) => entry.itemKey === "output-a");
+
+    expect(summary?.coveragePercent).toBeCloseTo(99.982, 6);
+    expect(summary?.shortagePerMinute).toBeCloseTo(0.18, 6);
+    expect(summary?.missingInputs[0]).toMatchObject({
+      itemKey: "input-a",
+      displayName: "Input A",
+    });
+    expect(summary?.missingInputs[0]?.shortagePerMinute).toBeCloseTo(0.18, 6);
+    expect(warning?.detail).toContain("99.9%");
+    expect(warning?.detail).toContain("Missing 0.18 / min: Input A (0.18 / min)");
+  });
 });
