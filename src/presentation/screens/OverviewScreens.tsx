@@ -51,8 +51,30 @@ export function ProjectOverviewScreen({
       return productionWarnings;
     }
 
-    return productionWarnings.filter((warning) => {
-      const searchableText = [
+    function getFieldRank(fields: string[], baseRank: number) {
+      const exactMatch = fields.some((field) => field.toLowerCase() === normalizedWarningSearchQuery);
+      if (exactMatch) {
+        return baseRank;
+      }
+
+      const prefixMatch = fields.some((field) => field.toLowerCase().startsWith(normalizedWarningSearchQuery));
+      if (prefixMatch) {
+        return baseRank + 0.25;
+      }
+
+      const wordPrefixMatch = fields.some((field) =>
+        field.toLowerCase().split(/\s+/).some((word) => word.startsWith(normalizedWarningSearchQuery)),
+      );
+      if (wordPrefixMatch) {
+        return baseRank + 0.5;
+      }
+
+      const containsMatch = fields.some((field) => field.toLowerCase().includes(normalizedWarningSearchQuery));
+      return containsMatch ? baseRank + 0.75 : null;
+    }
+
+    function getWarningSearchRank(warning: ProductionWarning) {
+      const directRank = getFieldRank([
         warning.title,
         warning.detail,
         warning.kind,
@@ -60,18 +82,47 @@ export function ProjectOverviewScreen({
         warning.resourceId ?? "",
         warning.planetId ?? "",
         warning.solarSystemId ?? "",
-        ...(warning.relatedSites ?? []).flatMap((site) => [
+      ], 0);
+      if (directRank !== null) {
+        return directRank;
+      }
+
+      const relatedItemRank = getFieldRank(
+        (warning.relatedSites ?? []).flatMap((site) => [
           site.displayName,
           site.itemKey,
           site.dependencyItemKey,
+        ]),
+        10,
+      );
+      if (relatedItemRank !== null) {
+        return relatedItemRank;
+      }
+
+      return getFieldRank(
+        (warning.relatedSites ?? []).flatMap((site) => [
           site.planetName,
           site.solarSystemName,
           site.sameSystemTransportMode ?? "",
         ]),
-      ].join(" ").toLowerCase();
+        20,
+      );
+    }
 
-      return searchableText.includes(normalizedWarningSearchQuery);
-    });
+    return productionWarnings
+      .map((warning, index) => ({
+        warning,
+        index,
+        rank: getWarningSearchRank(warning),
+      }))
+      .filter((entry): entry is { warning: ProductionWarning; index: number; rank: number } => entry.rank !== null)
+      .sort((left, right) => (
+        left.rank - right.rank ||
+        Number(right.warning.severity === "danger") - Number(left.warning.severity === "danger") ||
+        (right.warning.requiredIls ?? 0) - (left.warning.requiredIls ?? 0) ||
+        left.index - right.index
+      ))
+      .map((entry) => entry.warning);
   }, [normalizedWarningSearchQuery, productionWarnings]);
   const extractionWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils");
   const outboundWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "overbooked-outbound-ils");
