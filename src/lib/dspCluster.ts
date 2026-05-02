@@ -39,6 +39,10 @@ type SpectrType = "M" | "K" | "G" | "F" | "A" | "B" | "O" | "X";
 
 const INT_MAX = 2147483647;
 
+function toInt32(value: number) {
+  return value | 0;
+}
+
 class DspRandom {
   private inext = 0;
   private inextp = 31;
@@ -51,7 +55,7 @@ class DspRandom {
     for (let index1 = 1; index1 < 55; index1 += 1) {
       const index2 = (21 * index1) % 55;
       this.seedArray[index2] = num2;
-      num2 = num1 - num2;
+      num2 = toInt32(num1 - num2);
       if (num2 < 0) {
         num2 += INT_MAX;
       }
@@ -59,7 +63,7 @@ class DspRandom {
     }
     for (let index3 = 1; index3 < 5; index3 += 1) {
       for (let index4 = 1; index4 < 56; index4 += 1) {
-        let value = this.seedArray[index4] - this.seedArray[1 + ((index4 + 30) % 55)];
+        let value = toInt32(this.seedArray[index4] - this.seedArray[1 + ((index4 + 30) % 55)]);
         if (value < 0) {
           value += INT_MAX;
         }
@@ -77,7 +81,10 @@ class DspRandom {
     if (this.inextp >= 56) {
       this.inextp = 1;
     }
-    let num = this.seedArray[this.inext] - this.seedArray[this.inextp];
+    let num = toInt32(this.seedArray[this.inext] - this.seedArray[this.inextp]);
+    if (num === INT_MAX) {
+      num -= 1;
+    }
     if (num < 0) {
       num += INT_MAX;
     }
@@ -492,8 +499,6 @@ function generatePlanetsForSystem(system: ClusterInternalSystem): GeneratedClust
 
   const planets: GeneratedClusterPlanet[] = [];
   const pushPlanet = (planetIndex: number, orbitIndex: number, gasGiant: boolean, orbitAroundIndex: number | null = null) => {
-    rand2.nextSeed();
-    rand2.nextSeed();
     planets.push({
       index: planetIndex,
       name: `${system.name} ${romanNumerals[planetIndex] ?? String(planetIndex + 1)}`,
@@ -502,48 +507,53 @@ function generatePlanetsForSystem(system: ClusterInternalSystem): GeneratedClust
       orbitIndex,
     });
   };
+  const createPlanet = (planetIndex: number, orbitIndex: number, gasGiant: boolean, orbitAroundIndex: number | null = null) => {
+    rand2.nextSeed();
+    rand2.nextSeed();
+    pushPlanet(planetIndex, orbitIndex, gasGiant, orbitAroundIndex);
+  };
 
   if (system.starType === "black_hole" || system.starType === "neutron") {
-    pushPlanet(0, 3, false);
+    createPlanet(0, 3, false);
     return planets;
   }
 
   if (system.starType === "white_dwarf") {
     if (num1 < 0.7) {
-      pushPlanet(0, 3, false);
+      createPlanet(0, 3, false);
     } else if (num2 < 0.3) {
-      pushPlanet(0, 3, false);
-      pushPlanet(1, 4, false);
+      createPlanet(0, 3, false);
+      createPlanet(1, 4, false);
     } else {
-      pushPlanet(0, 4, true);
-      pushPlanet(1, 1, false, 0);
+      createPlanet(0, 4, true);
+      createPlanet(1, 1, false, 0);
     }
     return planets;
   }
 
   if (system.starType === "giant") {
     if (num1 < 0.3) {
-      pushPlanet(0, 2 + num3, false);
+      createPlanet(0, 2 + num3, false);
     } else if (num1 < 0.8) {
       if (num2 < 0.25) {
-        pushPlanet(0, 2 + num3, false);
-        pushPlanet(1, 3 + num3, false);
+        createPlanet(0, 2 + num3, false);
+        createPlanet(1, 3 + num3, false);
       } else {
-        pushPlanet(0, 3, true);
-        pushPlanet(1, 1, false, 0);
+        createPlanet(0, 3, true);
+        createPlanet(1, 1, false, 0);
       }
     } else if (num2 < 0.15) {
-      pushPlanet(0, 2 + num3, false);
-      pushPlanet(1, 3 + num3, false);
-      pushPlanet(2, 4 + num3, false);
+      createPlanet(0, 2 + num3, false);
+      createPlanet(1, 3 + num3, false);
+      createPlanet(2, 4 + num3, false);
     } else if (num2 < 0.75) {
-      pushPlanet(0, 2 + num3, false);
-      pushPlanet(1, 4, true);
-      pushPlanet(2, 1, false, 1);
+      createPlanet(0, 2 + num3, false);
+      createPlanet(1, 4, true);
+      createPlanet(2, 1, false, 1);
     } else {
-      pushPlanet(0, 3 + num3, true);
-      pushPlanet(1, 1, false, 0);
-      pushPlanet(2, 2, false, 0);
+      createPlanet(0, 3 + num3, true);
+      createPlanet(1, 1, false, 0);
+      createPlanet(2, 2, false, 0);
     }
     return planets;
   }
