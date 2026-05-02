@@ -1,4 +1,5 @@
 import { ResourceIcon } from "../../components/ResourceIcon";
+import { useMemo, useState } from "react";
 import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type {
   OverviewViewModel,
@@ -43,9 +44,38 @@ export function ProjectOverviewScreen({
   formatValue,
   formatFixedValue,
 }: ProjectOverviewScreenProps) {
-  const extractionWarnings = productionWarnings.filter((warning) => warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils");
-  const outboundWarnings = productionWarnings.filter((warning) => warning.kind === "overbooked-outbound-ils");
-  const productionStateWarnings = productionWarnings.filter((warning) => warning.kind === "unfinished-required-site" || warning.kind === "shortage");
+  const [warningSearchQuery, setWarningSearchQuery] = useState("");
+  const normalizedWarningSearchQuery = warningSearchQuery.trim().toLowerCase();
+  const filteredProductionWarnings = useMemo(() => {
+    if (!normalizedWarningSearchQuery) {
+      return productionWarnings;
+    }
+
+    return productionWarnings.filter((warning) => {
+      const searchableText = [
+        warning.title,
+        warning.detail,
+        warning.kind,
+        warning.itemKey ?? "",
+        warning.resourceId ?? "",
+        warning.planetId ?? "",
+        warning.solarSystemId ?? "",
+        ...(warning.relatedSites ?? []).flatMap((site) => [
+          site.displayName,
+          site.itemKey,
+          site.dependencyItemKey,
+          site.planetName,
+          site.solarSystemName,
+          site.sameSystemTransportMode ?? "",
+        ]),
+      ].join(" ").toLowerCase();
+
+      return searchableText.includes(normalizedWarningSearchQuery);
+    });
+  }, [normalizedWarningSearchQuery, productionWarnings]);
+  const extractionWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils");
+  const outboundWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "overbooked-outbound-ils");
+  const productionStateWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "unfinished-required-site" || warning.kind === "shortage");
 
   function getWarningGroupLabel(warning: ProductionWarning) {
     if (warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils") {
@@ -230,13 +260,34 @@ export function ProjectOverviewScreen({
               <div className="overview-breakdown-heading">
                 <h4>Warnings</h4>
                 <span>
-                  {productionWarnings.length} total | {extractionWarnings.length} raw | {outboundWarnings.length} outbound | {productionStateWarnings.length} planning
+                  {filteredProductionWarnings.length}{normalizedWarningSearchQuery ? ` / ${productionWarnings.length}` : ""} total | {extractionWarnings.length} raw | {outboundWarnings.length} outbound | {productionStateWarnings.length} planning
                 </span>
               </div>
               {productionWarnings.length > 0 ? (
-                <div className="overview-warning-list">
-                  {productionWarnings.map(renderWarningCard)}
-                </div>
+                <>
+                  <label className="overview-warning-search">
+                    <span>Search warnings</span>
+                    <input
+                      type="search"
+                      value={warningSearchQuery}
+                      onChange={(event) => setWarningSearchQuery(event.target.value)}
+                      placeholder="Search planets, systems, resources, or items"
+                    />
+                    {warningSearchQuery ? (
+                      <button type="button" className="ghost-button" onClick={() => setWarningSearchQuery("")}>
+                        Clear
+                      </button>
+                    ) : null}
+                  </label>
+
+                  {filteredProductionWarnings.length > 0 ? (
+                    <div className="overview-warning-list">
+                      {filteredProductionWarnings.map(renderWarningCard)}
+                    </div>
+                  ) : (
+                    <p className="empty-state">No warnings match that search.</p>
+                  )}
+                </>
               ) : (
                 <p className="empty-state">No planner warnings for this project right now.</p>
               )}
