@@ -169,7 +169,10 @@ export function ProjectOverviewScreen({
         ? Math.ceil(warning.requiredIls)
         : null;
     const primaryRelatedSite = warning.relatedSites?.[0] ?? null;
-    const actionableRelatedSites = (warning.relatedSites ?? []).slice(0, 4);
+    const actionableRelatedSites =
+      warning.kind === "unfinished-production-sites"
+        ? warning.relatedSites ?? []
+        : (warning.relatedSites ?? []).slice(0, 4);
 
     return (
       <article key={warning.id} className={`overview-warning-card ${warning.severity === "danger" ? "warning-card-danger" : "warning-card-warning"}`}>
@@ -197,7 +200,9 @@ export function ProjectOverviewScreen({
             <span>{formatFixedValue(Math.max(0, warning.requiredIls - warning.configuredIls), 2)} ILS over</span>
           ) : null}
           {warning.relatedSites && warning.relatedSites.length > 0 ? (
-            <span>{warning.relatedSites.length} target {warning.relatedSites.length === 1 ? "site" : "sites"}</span>
+            <span>
+              {warning.relatedSites.length} {warning.kind === "unfinished-production-sites" ? "inactive" : "target"} {warning.relatedSites.length === 1 ? "site" : "sites"}
+            </span>
           ) : null}
         </div>
 

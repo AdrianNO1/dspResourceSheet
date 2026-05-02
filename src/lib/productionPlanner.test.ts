@@ -124,13 +124,18 @@ describe("buildProductionPlanner", () => {
 
     const planner = buildProductionPlanner(data, "project-1");
     const siteB = planner.siteViews.find((siteView) => siteView.site.id === "site-b");
+    const unfinishedWarning = planner.warnings.find((warning) => warning.id === "unfinished-production-sites");
     expect(siteB?.dependencies[0]?.coveragePerMinute).toBe(60);
     expect(siteB?.dependencies[0]?.shortagePerMinute).toBe(0);
-    expect(planner.warnings).toContainEqual(expect.objectContaining({
-      id: "unfinished-production-sites",
+    expect(unfinishedWarning).toEqual(expect.objectContaining({
       kind: "unfinished-production-sites",
       severity: "warning",
     }));
+    expect(unfinishedWarning?.relatedSites).toEqual([expect.objectContaining({
+      siteId: "site-a",
+      displayName: "Item A",
+      throughputPerMinute: 60,
+    })]);
   });
 
   it("applies per-site line divisibility without changing item summary totals", () => {

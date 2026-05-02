@@ -853,6 +853,40 @@ function getWarningRelatedSites(data: BootstrapData, context: ProjectContext, pr
     .sort((left, right) => right.throughputPerMinute - left.throughputPerMinute || left.displayName.localeCompare(right.displayName));
 }
 
+function getUnfinishedProductionSites(data: BootstrapData, context: ProjectContext, projectId: string) {
+  const planetLookup = getPlanetLookup(data);
+  const systemLookup = getSystemLookup(data);
+
+  return data.productionSites
+    .filter((site) => site.project_id === projectId && Number(site.is_finished) !== 1)
+    .flatMap<ProductionWarningRelatedSite>((site) => {
+      const importedItem = context.importedItemLookup.get(site.item_key);
+      const planet = planetLookup.get(site.planet_id);
+      const solarSystem = systemLookup.get(site.solar_system_id);
+      if (!importedItem || !planet || !solarSystem) {
+        return [];
+      }
+
+      return [{
+        siteId: site.id,
+        itemKey: site.item_key,
+        displayName: importedItem.display_name,
+        solarSystemId: solarSystem.id,
+        planetId: planet.id,
+        planetName: planet.name,
+        solarSystemName: solarSystem.name,
+        dependencyItemKey: "",
+        throughputPerMinute: Number(site.throughput_per_minute),
+        sourceStationsNeeded: null,
+        targetStationsNeeded: null,
+        distanceLy: null,
+        isLocalSystem: false,
+        sameSystemTransportMode: null,
+      }];
+    })
+    .sort((left, right) => right.throughputPerMinute - left.throughputPerMinute || left.displayName.localeCompare(right.displayName));
+}
+
 function getMissingInputs(dependencies: ProductionSiteDependencyView[]) {
   const missingInputs = new Map<string, ProductionItemMissingInput>();
 
@@ -1039,16 +1073,15 @@ function buildWarnings(
     }
   }
 
-  const hasUnfinishedProductionSites = data.productionSites.some((entry) => (
-    entry.project_id === projectId && Number(entry.is_finished) !== 1
-  ));
-  if (hasUnfinishedProductionSites) {
+  const unfinishedProductionSites = getUnfinishedProductionSites(data, context, projectId);
+  if (unfinishedProductionSites.length > 0) {
     warnings.push({
       id: "unfinished-production-sites",
       kind: "unfinished-production-sites",
       severity: "warning",
       title: "Some production sites are not finished",
       detail: "Not all placed production sites are marked finished yet.",
+      relatedSites: unfinishedProductionSites,
     });
   }
 
