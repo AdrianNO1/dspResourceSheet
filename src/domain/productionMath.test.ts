@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  getMachineStacksPerLine,
   getAdjustedLineCount,
   getExactLineDemand,
   getRoundedMachinePlan,
@@ -50,5 +51,13 @@ describe("productionMath", () => {
       machinesPerLine: 4,
       totalMachineCount: 10.2,
     });
+  });
+
+  it("groups matrix lab machines into vertical stacks for line display", () => {
+    expect(getMachineStacksPerLine(1, "matrix-lab")).toBe(1);
+    expect(getMachineStacksPerLine(15, "Matrix Lab")).toBe(1);
+    expect(getMachineStacksPerLine(16, "matrix-lab")).toBe(2);
+    expect(getMachineStacksPerLine(31.2, "matrix-lab")).toBe(3);
+    expect(getMachineStacksPerLine(31.2, "assembler")).toBeNull();
   });
 });

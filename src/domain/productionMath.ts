@@ -61,3 +61,17 @@ export function getRoundedMachinePlan(machineCount: number, lineCount: number, o
     totalMachineCount: machineCount,
   };
 }
+
+export const MATRIX_LAB_STACK_SIZE = 15;
+
+export function isMatrixLabMachineLabel(machineLabel: string | null | undefined) {
+  return (machineLabel ?? "").trim().toLowerCase().replace(/[_\s]+/g, "-") === "matrix-lab";
+}
+
+export function getMachineStacksPerLine(machineCount: number, machineLabel: string | null | undefined) {
+  if (!isMatrixLabMachineLabel(machineLabel) || !(machineCount > 0)) {
+    return null;
+  }
+
+  return Math.ceil(Math.max(0, Math.ceil(machineCount - 1e-9)) / MATRIX_LAB_STACK_SIZE);
+}

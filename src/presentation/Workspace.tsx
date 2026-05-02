@@ -33,6 +33,7 @@ import {
 import type { StoreCommand } from "../application/storeCommands";
 import {
   getExactLineDemand,
+  getMachineStacksPerLine,
   getRoundedMachinePlan,
   normalizeLineDivisibleBy,
   roundUpValue,
@@ -272,6 +273,15 @@ function formatRoundedUpInteger(value: number) {
   return new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 0,
   }).format(Math.max(0, Math.ceil(value - 1e-9)));
+}
+
+function formatMachinesPerLine(value: number, machineLabel: string | null | undefined) {
+  const matrixStackCount = getMachineStacksPerLine(value, machineLabel);
+  if (matrixStackCount !== null) {
+    return `15*${formatRoundedUpInteger(matrixStackCount)} machines/line`;
+  }
+
+  return `${formatRoundedUpInteger(value)} machines/line`;
 }
 
 function formatArtificialStarsNeeded(powerDemandMw: number) {
@@ -2941,7 +2951,7 @@ function Workspace() {
                       <strong>{selectedProductionSummary.plannedLineCount}</strong>
                       <span>
                         {selectedProductionMachinePlan && selectedProductionMachinePlan.machinesPerLine > 0
-                          ? `${formatRoundedUpInteger(selectedProductionMachinePlan.machinesPerLine)} machines/line | `
+                          ? `${formatMachinesPerLine(selectedProductionMachinePlan.machinesPerLine, selectedProductionTemplate.machine_label)} | `
                           : ""}
                         {formatRoundedUpInteger(selectedProductionMachinePlan?.totalMachineCount ?? selectedProductionSummary.plannedMachineCount)} machines total
                       </span>
@@ -3066,7 +3076,7 @@ function Workspace() {
                       </div>
 
                       <p className="helper-text">
-                        {siteView.lineCount} lines | {formatRoundedUpInteger(siteMachinePlan.machinesPerLine)} machines/line | {formatFixedValue(siteView.outputBeltsPerLine, 2)} output belts/line
+                        {siteView.lineCount} lines | {formatMachinesPerLine(siteMachinePlan.machinesPerLine, siteView.importedItem.machine_label)} | {formatFixedValue(siteView.outputBeltsPerLine, 2)} output belts/line
                       </p>
 
                       <div className="overview-breakdown-list">
@@ -3221,7 +3231,10 @@ function Workspace() {
                                 />
                               </strong>
                               <span>
-                                {formatRoundedUpInteger(productionDraftAverageMachinePlan?.machinesPerLine ?? productionDraftPreview.assemblersPerLine)} machines/line | {formatRoundedUpInteger(productionDraftMachinePlan?.totalMachineCount ?? productionDraftPreview.machineCount)} machines total
+                                {formatMachinesPerLine(
+                                  productionDraftAverageMachinePlan?.machinesPerLine ?? productionDraftPreview.assemblersPerLine,
+                                  selectedProductionTemplate.machine_label,
+                                )} | {formatRoundedUpInteger(productionDraftMachinePlan?.totalMachineCount ?? productionDraftPreview.machineCount)} machines total
                               </span>
                             </div>
                             <div className="production-line-plan-stat">
