@@ -136,6 +136,32 @@ export type ProductionWarning = {
   title: string;
   detail: string;
   severity: "warning" | "danger";
+  resourceId?: string | null;
+  itemKey?: string | null;
+  planetId?: string | null;
+  solarSystemId?: string | null;
+  productionSiteId?: string | null;
+  requiredIls?: number | null;
+  configuredIls?: number | null;
+  throughputPerMinute?: number | null;
+  relatedSites?: ProductionWarningRelatedSite[];
+};
+
+export type ProductionWarningRelatedSite = {
+  siteId: string;
+  itemKey: string;
+  displayName: string;
+  solarSystemId: string;
+  planetId: string;
+  planetName: string;
+  solarSystemName: string;
+  dependencyItemKey: string;
+  throughputPerMinute: number;
+  sourceStationsNeeded: number | null;
+  targetStationsNeeded: number | null;
+  distanceLy: number | null;
+  isLocalSystem: boolean;
+  sameSystemTransportMode: SameSystemTransportMode | null;
 };
 
 export type ProductionOverviewStats = {
@@ -741,6 +767,66 @@ function getRawGoalTargetPerMinute(data: BootstrapData, projectId: string, resou
   return resource.type === "ore_vein" ? goal.quantity * 30 : goal.quantity;
 }
 
+function getWarningRelatedSites(data: BootstrapData, context: ProjectContext, producerId: string) {
+  const planetLookup = getPlanetLookup(data);
+  const systemLookup = getSystemLookup(data);
+  const rows = new Map<string, ProductionWarningRelatedSite>();
+
+  for (const allocation of context.allocations.filter((entry) => entry.producerId === producerId && !entry.isLocalPlanet)) {
+    const consumer = context.consumers.find((entry) => entry.id === allocation.consumerId);
+    const site = consumer ? data.productionSites.find((entry) => entry.id === consumer.siteId) : null;
+    const importedItem = site ? context.importedItemLookup.get(site.item_key) : null;
+    const planet = site ? planetLookup.get(site.planet_id) : null;
+    const solarSystem = site ? systemLookup.get(site.solar_system_id) : null;
+    if (!consumer || !site || !importedItem || !planet || !solarSystem) {
+      continue;
+    }
+
+    const existing = rows.get(site.id);
+    if (existing) {
+      existing.throughputPerMinute += allocation.throughputPerMinute;
+      existing.sourceStationsNeeded =
+        existing.sourceStationsNeeded === null || allocation.sourceStationsNeeded === null
+          ? null
+          : existing.sourceStationsNeeded + allocation.sourceStationsNeeded;
+      existing.targetStationsNeeded =
+        existing.targetStationsNeeded === null || allocation.targetStationsNeeded === null
+          ? null
+          : existing.targetStationsNeeded + allocation.targetStationsNeeded;
+      existing.distanceLy =
+        existing.distanceLy === null || allocation.distanceLy === null
+          ? existing.distanceLy ?? allocation.distanceLy
+          : Math.max(existing.distanceLy, allocation.distanceLy);
+      existing.isLocalSystem = existing.isLocalSystem || allocation.isLocalSystem;
+      existing.sameSystemTransportMode =
+        existing.sameSystemTransportMode === "warp" || allocation.sameSystemTransportMode === "warp"
+          ? "warp"
+          : existing.sameSystemTransportMode ?? allocation.sameSystemTransportMode;
+      continue;
+    }
+
+    rows.set(site.id, {
+      siteId: site.id,
+      itemKey: site.item_key,
+      displayName: importedItem.display_name,
+      solarSystemId: solarSystem.id,
+      planetId: planet.id,
+      planetName: planet.name,
+      solarSystemName: solarSystem.name,
+      dependencyItemKey: consumer.key,
+      throughputPerMinute: allocation.throughputPerMinute,
+      sourceStationsNeeded: allocation.sourceStationsNeeded,
+      targetStationsNeeded: allocation.targetStationsNeeded,
+      distanceLy: allocation.distanceLy,
+      isLocalSystem: allocation.isLocalSystem,
+      sameSystemTransportMode: allocation.sameSystemTransportMode,
+    });
+  }
+
+  return Array.from(rows.values())
+    .sort((left, right) => right.throughputPerMinute - left.throughputPerMinute || left.displayName.localeCompare(right.displayName));
+}
+
 function buildWarnings(
   data: BootstrapData,
   projectId: string,
@@ -775,6 +861,8 @@ function buildWarnings(
     }
 
     const remoteIlsNeeded = rawRemoteIlsByProducerId[producer.id] ?? 0;
+    const relatedSites = getWarningRelatedSites(data, context, producer.id);
+    const remoteThroughputPerMinute = relatedSites.reduce((sum, site) => sum + site.throughputPerMinute, 0);
 
     if (producer.extractionOutboundIlsCount === null && remoteIlsNeeded > 0) {
       warnings.push({
@@ -783,6 +871,13 @@ function buildWarnings(
         severity: "warning",
         title: `${producer.planetName} is missing ${producer.displayName} export ILS capacity`,
         detail: "This raw resource is already serving off-planet demand, but its source ILS capacity is unset. Set a planet default or add a resource override.",
+        resourceId: producer.resourceId,
+        planetId: producer.planetId,
+        solarSystemId: producer.solarSystemId,
+        requiredIls: remoteIlsNeeded,
+        configuredIls: null,
+        throughputPerMinute: remoteThroughputPerMinute,
+        relatedSites,
       });
     }
 
@@ -796,6 +891,13 @@ function buildWarnings(
         severity: "danger",
         title: `${producer.planetName} is overbooked on ${producer.displayName} export ILS`,
         detail: `${roundUp(remoteIlsNeeded, 2)} source ILS are required, but only ${producer.extractionOutboundIlsCount} are configured for this resource.`,
+        resourceId: producer.resourceId,
+        planetId: producer.planetId,
+        solarSystemId: producer.solarSystemId,
+        requiredIls: remoteIlsNeeded,
+        configuredIls: producer.extractionOutboundIlsCount,
+        throughputPerMinute: remoteThroughputPerMinute,
+        relatedSites,
       });
     }
   }
@@ -834,6 +936,8 @@ function buildWarnings(
       severity: "warning",
       title: `${planet.name} is missing a default raw export ILS count`,
       detail: "Set a planet-wide default or add resource-specific overrides before trusting future logistics warnings.",
+      planetId: planet.id,
+      solarSystemId: planet.solar_system_id,
     });
   }
 
@@ -848,6 +952,13 @@ function buildWarnings(
         severity: "danger",
         title: `${importedItem?.display_name ?? site.item_key} is overbooked on outbound ILS`,
         detail: `${planet?.name ?? "Unknown planet"} needs ${roundUp(required, 2)} outbound ILS for its exports, but only ${site.outbound_ils_count} are configured.`,
+        itemKey: site.item_key,
+        planetId: site.planet_id,
+        solarSystemId: site.solar_system_id,
+        productionSiteId: site.id,
+        requiredIls: required,
+        configuredIls: Number(site.outbound_ils_count),
+        throughputPerMinute: Number(site.throughput_per_minute),
       });
     }
   }
@@ -880,6 +991,11 @@ function buildWarnings(
       detail: requiredBy
         ? `This production site is not marked finished, but its output is being counted for ${requiredBy}.`
         : "This production site is not marked finished, but its output is being counted by another placed production site.",
+      itemKey: site.item_key,
+      planetId: site.planet_id,
+      solarSystemId: site.solar_system_id,
+      productionSiteId: site.id,
+      throughputPerMinute: Number(site.throughput_per_minute),
     });
   }
 
@@ -890,6 +1006,7 @@ function buildWarnings(
       severity: "warning",
       title: `${item.displayName} has uncovered inputs`,
       detail: `Input coverage is ${roundUp(item.coveragePercent, 1)}% for the currently placed production sites.`,
+      itemKey: item.itemKey,
     });
   }
 

@@ -10,7 +10,6 @@ import { viewTabs } from "../application/appTypes";
 import {
   buildMapView,
   buildOverviewView,
-  buildProjectsView,
   buildProductionView,
   buildWorkspaceLookups,
   buildLedgerView,
@@ -844,10 +843,7 @@ function Workspace() {
       overviewTransportThroughputPerMinute,
     ],
   );
-  const {
-    selectedOverviewSummary,
-    overviewTransportDefaultThroughputPerMinute,
-  } = overviewView;
+  const { selectedOverviewSummary } = overviewView;
   const mapView = useMemo(
     () => buildMapView(loadedData, lookups, selectedMapSelection),
     [loadedData, lookups, selectedMapSelection],
@@ -902,11 +898,6 @@ function Workspace() {
       })
       .filter((card): card is (typeof mapSystemCards)[number] => card !== null);
   }, [extractionSiteCountByPlanetId, mapSearchQuery, mapSystemCards]);
-  const projectsView = useMemo(
-    () => buildProjectsView(loadedData, lookups, selectedProjectId),
-    [loadedData, lookups, selectedProjectId],
-  );
-  const { selectedProjectGoalRows } = projectsView;
   const ledgerView = useMemo(
     () => buildLedgerView(loadedData, lookups, showAllLedger),
     [loadedData, lookups, showAllLedger],
@@ -1982,22 +1973,101 @@ function Workspace() {
     );
   }
 
-  function openOverviewTransportModal() {
-    if (!selectedOverviewSummary) {
+  function openOverviewTransportModal(options: { resourceId?: string; targetSystemId?: string | null; throughputPerMinute?: number | null } = {}) {
+    const summary =
+      options.resourceId
+        ? loadedData.summary.resourceSummaries.find((entry) => entry.resourceId === options.resourceId) ?? null
+        : selectedOverviewSummary;
+    if (!summary) {
       return;
     }
 
+    setSelectedOverviewResourceId(summary.resourceId);
     setOverviewTransportTargetSystemId(
-      loadedData.settings.currentSolarSystemId && loadedData.solarSystems.some((solarSystem) => solarSystem.id === loadedData.settings.currentSolarSystemId)
-        ? loadedData.settings.currentSolarSystemId
+      options.targetSystemId && loadedData.solarSystems.some((solarSystem) => solarSystem.id === options.targetSystemId)
+        ? options.targetSystemId
+        : loadedData.settings.currentSolarSystemId && loadedData.solarSystems.some((solarSystem) => solarSystem.id === loadedData.settings.currentSolarSystemId)
+          ? loadedData.settings.currentSolarSystemId
         : loadedData.solarSystems[0]?.id ?? "",
     );
-    setOverviewTransportThroughputPerMinute(overviewTransportDefaultThroughputPerMinute);
+    setOverviewTransportThroughputPerMinute(options.throughputPerMinute ?? getSummaryTargetPerMinute(summary));
     setIsOverviewTransportModalOpen(true);
   }
 
   function closeOverviewTransportModal() {
     setIsOverviewTransportModalOpen(false);
+  }
+
+  function openWarningTransport(resourceId: string, targetSystemId: string | null, throughputPerMinute: number | null) {
+    openOverviewTransportModal({ resourceId, targetSystemId, throughputPerMinute });
+  }
+
+  function openWarningProductionSite(siteId: string) {
+    openEditProductionSiteModal(siteId);
+    navigateToView("production");
+  }
+
+  function focusWarningProductionItem(itemKey: string) {
+    focusProductionTreeItem(itemKey);
+    navigateToView("production");
+  }
+
+  function openWarningPlanetLog(planetId: string) {
+    const planet = loadedData.planets.find((entry) => entry.id === planetId);
+    if (!planet) {
+      return;
+    }
+
+    setSelectedMapSelection({ scope: "planet", id: planet.id });
+    void updateSettings(
+      getRecentSelectionSettings(loadedData.settings, {
+        systemId: planet.solar_system_id,
+        planetId: planet.id,
+      }),
+    );
+    navigateToView("log");
+  }
+
+  async function setWarningRawIlsOverride(planetId: string, resourceId: string, ilsCount: number) {
+    const planet = loadedData.planets.find((entry) => entry.id === planetId);
+    if (!planet || !Number.isFinite(ilsCount) || ilsCount < 0) {
+      return;
+    }
+
+    const nextOverrides = [
+      ...planet.extraction_outbound_ils_overrides.filter((override) => override.resource_id !== resourceId),
+      { resource_id: resourceId, ils_count: ilsCount },
+    ].sort((left, right) => left.resource_id.localeCompare(right.resource_id));
+
+    await execute({
+      type: "planet/update",
+      planetId,
+      extractionOutboundIlsOverrides: nextOverrides.map((override) => ({
+        resourceId: override.resource_id,
+        ilsCount: override.ils_count,
+      })),
+    });
+  }
+
+  async function enableWarningSameSystemWarp(siteId: string, dependencyItemKey: string) {
+    const site = loadedData.productionSites.find((entry) => entry.id === siteId);
+    if (!site || site.same_system_warp_item_keys.includes(dependencyItemKey)) {
+      return;
+    }
+
+    await execute({
+      type: "production-site/save",
+      projectId: site.project_id,
+      productionSiteId: site.id,
+      itemKey: site.item_key,
+      throughputPerMinute: Number(site.throughput_per_minute),
+      outboundIlsCount: Number(site.outbound_ils_count),
+      lineDivisibleBy: site.line_divisible_by,
+      isFinished: Number(site.is_finished) === 1,
+      solarSystemId: site.solar_system_id,
+      planetId: site.planet_id,
+      sameSystemWarpItemKeys: Array.from(new Set([...site.same_system_warp_item_keys, dependencyItemKey])),
+    });
   }
 
   async function handleExport() {
@@ -2699,10 +2769,15 @@ function Workspace() {
               projects={loadedData.projects}
               selectedProjectId={selectedProjectId}
               selectedProject={selectedProject}
-              selectedProjectGoalRows={selectedProjectGoalRows}
               productionOverview={productionOverview}
               productionWarnings={productionWarnings}
               onSelectProject={setSelectedProjectId}
+              onOpenWarningTransport={openWarningTransport}
+              onOpenProductionSite={openWarningProductionSite}
+              onFocusProductionItem={focusWarningProductionItem}
+              onOpenPlanetLog={openWarningPlanetLog}
+              onSetRawIlsOverride={(planetId, resourceId, ilsCount) => void setWarningRawIlsOverride(planetId, resourceId, ilsCount)}
+              onEnableSameSystemWarp={(siteId, dependencyItemKey) => void enableWarningSameSystemWarp(siteId, dependencyItemKey)}
               formatValue={formatValue}
               formatFixedValue={formatFixedValue}
             />

@@ -1276,6 +1276,100 @@ input[type="number"]:focus::-webkit-inner-spin-button {
   background: rgba(240, 107, 99, 0.08);
 }
 
+.overview-warning-layout {
+  display: grid;
+  gap: 16px;
+}
+
+.overview-warning-panel {
+  padding: 20px;
+}
+
+.overview-warning-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px;
+  margin-top: 8px;
+}
+
+.overview-warning-card {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border-radius: 18px;
+  border: 1px solid rgba(148, 172, 197, 0.14);
+  background: rgba(7, 13, 23, 0.38);
+}
+
+.overview-warning-card-top,
+.overview-warning-site-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+}
+
+.overview-warning-card-top > div:first-child,
+.overview-warning-site-row > div:first-child {
+  display: grid;
+  gap: 6px;
+}
+
+.overview-warning-card-top strong,
+.overview-warning-site-row strong {
+  line-height: 1.25;
+}
+
+.overview-warning-ils {
+  min-width: 92px;
+  text-align: right;
+}
+
+.overview-warning-ils strong {
+  display: block;
+  font-size: 1.25rem;
+}
+
+.overview-warning-detail {
+  margin: 0;
+  color: rgba(233, 240, 248, 0.88);
+}
+
+.overview-warning-metrics,
+.overview-warning-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.overview-warning-metrics span {
+  padding: 6px 9px;
+  border-radius: 999px;
+  border: 1px solid rgba(148, 172, 197, 0.16);
+  color: rgba(211, 223, 235, 0.78);
+  background: rgba(255, 255, 255, 0.04);
+  font-size: 0.84rem;
+}
+
+.overview-warning-sites {
+  display: grid;
+  gap: 8px;
+}
+
+.overview-warning-site-row {
+  padding: 10px;
+  border-radius: 12px;
+  border: 1px solid rgba(148, 172, 197, 0.12);
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.overview-warning-site-row span {
+  color: rgba(211, 223, 235, 0.72);
+  font-size: 0.88rem;
+}
+
 .overview-total-card {
   margin-top: 18px;
   margin-bottom: 18px;
@@ -2775,7 +2869,10 @@ input[type="number"]:focus::-webkit-inner-spin-button {
   }
 
   .overview-detail-summary,
-  .overview-breakdown-grid {
+  .overview-breakdown-grid,
+  .overview-warning-list,
+  .overview-warning-card-top,
+  .overview-warning-site-row {
     grid-template-columns: 1fr;
   }
 

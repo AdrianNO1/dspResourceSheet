@@ -2,7 +2,6 @@ import { ResourceIcon } from "../../components/ResourceIcon";
 import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type {
   OverviewViewModel,
-  ProjectGoalRow,
   ResourceOriginBreakdownRow,
 } from "../../application/workspaceQueries";
 import type {
@@ -15,10 +14,15 @@ type ProjectOverviewScreenProps = {
   projects: Project[];
   selectedProjectId: string | null;
   selectedProject: Project | null;
-  selectedProjectGoalRows: ProjectGoalRow[];
   productionOverview: ProductionOverviewStats;
   productionWarnings: ProductionWarning[];
   onSelectProject: (projectId: string) => void;
+  onOpenWarningTransport: (resourceId: string, targetSystemId: string | null, throughputPerMinute: number | null) => void;
+  onOpenProductionSite: (siteId: string) => void;
+  onFocusProductionItem: (itemKey: string) => void;
+  onOpenPlanetLog: (planetId: string) => void;
+  onSetRawIlsOverride: (planetId: string, resourceId: string, ilsCount: number) => void;
+  onEnableSameSystemWarp: (siteId: string, dependencyItemKey: string) => void;
   formatValue: (value: number, digits?: number) => string;
   formatFixedValue: (value: number, digits?: number) => string;
 };
@@ -27,13 +31,151 @@ export function ProjectOverviewScreen({
   projects,
   selectedProjectId,
   selectedProject,
-  selectedProjectGoalRows,
   productionOverview,
   productionWarnings,
   onSelectProject,
+  onOpenWarningTransport,
+  onOpenProductionSite,
+  onFocusProductionItem,
+  onOpenPlanetLog,
+  onSetRawIlsOverride,
+  onEnableSameSystemWarp,
   formatValue,
   formatFixedValue,
 }: ProjectOverviewScreenProps) {
+  const extractionWarnings = productionWarnings.filter((warning) => warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils");
+  const outboundWarnings = productionWarnings.filter((warning) => warning.kind === "overbooked-outbound-ils");
+  const productionStateWarnings = productionWarnings.filter((warning) => warning.kind === "unfinished-required-site" || warning.kind === "shortage");
+
+  function getWarningGroupLabel(warning: ProductionWarning) {
+    if (warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils") {
+      return "Raw export";
+    }
+    if (warning.kind === "overbooked-outbound-ils") {
+      return "Factory export";
+    }
+    if (warning.kind === "unfinished-required-site") {
+      return "Planned source";
+    }
+    return "Input coverage";
+  }
+
+  function getWarningHint(warning: ProductionWarning) {
+    if (warning.kind === "overbooked-extraction-ils" || warning.kind === "missing-extraction-ils") {
+      const cruiseCount = warning.relatedSites?.filter((site) => site.isLocalSystem && site.sameSystemTransportMode === "cruise").length ?? 0;
+      if (cruiseCount > 0) {
+        return `${cruiseCount} same-system ${cruiseCount === 1 ? "route is" : "routes are"} still cruising. Enabling warp on those target sites can lower source ILS pressure.`;
+      }
+      return "Review the receiving production sites before adding more source towers.";
+    }
+    if (warning.kind === "overbooked-outbound-ils") {
+      return "Open the production site to raise outbound ILS or reduce what this site exports.";
+    }
+    if (warning.kind === "unfinished-required-site") {
+      return "Mark the site active when it exists in-game, or remember that downstream coverage is currently optimistic.";
+    }
+    return "Open the item to inspect which placed sites still need inputs.";
+  }
+
+  function renderWarningCard(warning: ProductionWarning) {
+    const suggestedIlsCount =
+      warning.requiredIls !== null && warning.requiredIls !== undefined
+        ? Math.ceil(warning.requiredIls)
+        : null;
+    const primaryRelatedSite = warning.relatedSites?.[0] ?? null;
+    const actionableRelatedSites = (warning.relatedSites ?? []).slice(0, 4);
+
+    return (
+      <article key={warning.id} className={`overview-warning-card ${warning.severity === "danger" ? "warning-card-danger" : "warning-card-warning"}`}>
+        <div className="overview-warning-card-top">
+          <div>
+            <span className="context-chip">{getWarningGroupLabel(warning)}</span>
+            <strong>{warning.title}</strong>
+          </div>
+          {warning.requiredIls !== undefined || warning.configuredIls !== undefined ? (
+            <div className="overview-warning-ils">
+              <strong>{warning.requiredIls === null || warning.requiredIls === undefined ? "?" : formatFixedValue(warning.requiredIls, 2)}</strong>
+              <span>/ {warning.configuredIls === null || warning.configuredIls === undefined ? "unset" : formatValue(warning.configuredIls)} ILS</span>
+            </div>
+          ) : null}
+        </div>
+
+        <p className="overview-warning-detail">{warning.detail}</p>
+        <p className="helper-text">{getWarningHint(warning)}</p>
+
+        <div className="overview-warning-metrics">
+          {warning.throughputPerMinute !== null && warning.throughputPerMinute !== undefined ? (
+            <span>{formatValue(warning.throughputPerMinute)} / min allocated</span>
+          ) : null}
+          {warning.requiredIls !== null && warning.requiredIls !== undefined && warning.configuredIls !== null && warning.configuredIls !== undefined ? (
+            <span>{formatFixedValue(Math.max(0, warning.requiredIls - warning.configuredIls), 2)} ILS over</span>
+          ) : null}
+          {warning.relatedSites && warning.relatedSites.length > 0 ? (
+            <span>{warning.relatedSites.length} target {warning.relatedSites.length === 1 ? "site" : "sites"}</span>
+          ) : null}
+        </div>
+
+        {actionableRelatedSites.length > 0 ? (
+          <div className="overview-warning-sites">
+            {actionableRelatedSites.map((site) => (
+              <div key={`${warning.id}:${site.siteId}`} className="overview-warning-site-row">
+                <div>
+                  <strong>{site.displayName}</strong>
+                  <span>
+                    {site.solarSystemName} | {site.planetName} | {formatValue(site.throughputPerMinute)} / min
+                    {site.isLocalSystem ? ` | same-system ${site.sameSystemTransportMode ?? "route"}` : ""}
+                  </span>
+                </div>
+                <div className="overview-warning-actions">
+                  {site.isLocalSystem && site.sameSystemTransportMode === "cruise" ? (
+                    <button type="button" className="ghost-button" onClick={() => onEnableSameSystemWarp(site.siteId, site.dependencyItemKey)}>
+                      Use warp
+                    </button>
+                  ) : null}
+                  <button type="button" className="ghost-button" onClick={() => onOpenProductionSite(site.siteId)}>
+                    Open site
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        ) : null}
+
+        <div className="overview-warning-actions">
+          {warning.resourceId && (
+            <button
+              type="button"
+              className="ghost-button"
+              onClick={() => onOpenWarningTransport(warning.resourceId ?? "", primaryRelatedSite?.solarSystemId ?? warning.solarSystemId ?? null, warning.throughputPerMinute ?? null)}
+            >
+              Transport calc
+            </button>
+          )}
+          {warning.productionSiteId && (
+            <button type="button" className="ghost-button" onClick={() => onOpenProductionSite(warning.productionSiteId ?? "")}>
+              Open site
+            </button>
+          )}
+          {!warning.productionSiteId && warning.itemKey && (
+            <button type="button" className="ghost-button" onClick={() => onFocusProductionItem(warning.itemKey ?? "")}>
+              Open item
+            </button>
+          )}
+          {warning.planetId && (
+            <button type="button" className="ghost-button" onClick={() => onOpenPlanetLog(warning.planetId ?? "")}>
+              Open planet ILS
+            </button>
+          )}
+          {warning.resourceId && warning.planetId && suggestedIlsCount !== null && (
+            <button type="button" className="ghost-button" onClick={() => onSetRawIlsOverride(warning.planetId ?? "", warning.resourceId ?? "", suggestedIlsCount)}>
+              Set override {formatValue(suggestedIlsCount)}
+            </button>
+          )}
+        </div>
+      </article>
+    );
+  }
+
   return (
     <section className="panel">
       <div className="section-heading">
@@ -83,53 +225,17 @@ export function ProjectOverviewScreen({
             </article>
           </div>
 
-          <div className="overview-breakdown-grid">
-            <section className="overview-breakdown-panel">
-              <div className="overview-breakdown-heading">
-                <h4>Top raw goals</h4>
-                <span>{selectedProjectGoalRows.length} tracked</span>
-              </div>
-              {selectedProjectGoalRows.length > 0 ? (
-                <div className="overview-breakdown-list">
-                  {selectedProjectGoalRows.slice(0, 8).map((row) => (
-                    <article key={row.id} className="overview-breakdown-row">
-                      <div className="overview-breakdown-row-top">
-                        <div>
-                          <strong>{row.resourceName}</strong>
-                          <span>{formatValue(row.supplyPerMinute)} / {formatValue(row.targetPerMinute)} / min</span>
-                        </div>
-                        <div className="overview-breakdown-values">
-                          <strong>{formatFixedValue(row.coveragePercent, 1)}%</strong>
-                        </div>
-                      </div>
-                      <div className="progress-rail overview-breakdown-bar">
-                        <span style={{ width: `${Math.min(100, row.coveragePercent)}%` }} />
-                      </div>
-                    </article>
-                  ))}
-                </div>
-              ) : (
-                <p className="empty-state">This project has no raw requirements yet.</p>
-              )}
-            </section>
-
-            <section className="overview-breakdown-panel">
+          <div className="overview-warning-layout">
+            <section className="overview-breakdown-panel overview-warning-panel">
               <div className="overview-breakdown-heading">
                 <h4>Warnings</h4>
-                <span>{productionWarnings.length}</span>
+                <span>
+                  {productionWarnings.length} total | {extractionWarnings.length} raw | {outboundWarnings.length} outbound | {productionStateWarnings.length} planning
+                </span>
               </div>
               {productionWarnings.length > 0 ? (
-                <div className="overview-breakdown-list">
-                  {productionWarnings.map((warning) => (
-                    <article key={warning.id} className={`overview-breakdown-row ${warning.severity === "danger" ? "warning-card-danger" : "warning-card-warning"}`}>
-                      <div className="overview-breakdown-row-top">
-                        <div>
-                          <strong>{warning.title}</strong>
-                          <span>{warning.detail}</span>
-                        </div>
-                      </div>
-                    </article>
-                  ))}
+                <div className="overview-warning-list">
+                  {productionWarnings.map(renderWarningCard)}
                 </div>
               ) : (
                 <p className="empty-state">No planner warnings for this project right now.</p>
