@@ -243,6 +243,10 @@ function formatThroughput(value: number) {
   return `${roundUp(value, 2)}`;
 }
 
+function isProliferatorItemKey(itemKey: string) {
+  return normalizeKey(itemKey).startsWith("proliferator-");
+}
+
 function normalizeKey(value: string) {
   return value.trim().toLowerCase().replace(/[_\s]+/g, "-");
 }
@@ -1072,13 +1076,25 @@ function buildWarnings(
   }
 
   for (const item of itemSummaries.filter((entry) => entry.hasShortage)) {
-    const missingInputs = formatMissingInputs(item.missingInputs);
+    const warningMissingInputs = item.missingInputs.filter((input) => !isProliferatorItemKey(input.itemKey));
+    const warningShortagePerMinute = warningMissingInputs.reduce((sum, input) => sum + input.shortagePerMinute, 0);
+    if (warningShortagePerMinute <= 1e-9) {
+      continue;
+    }
+
+    const warningRequiredPerMinute = warningMissingInputs.reduce((sum, input) => sum + input.requiredPerMinute, 0);
+    const warningCoveragePerMinute = warningMissingInputs.reduce((sum, input) => sum + input.coveragePerMinute, 0);
+    const warningCoveragePercent =
+      warningRequiredPerMinute > 0
+        ? Math.min(100, warningCoveragePerMinute / warningRequiredPerMinute * 100)
+        : item.coveragePercent;
+    const missingInputs = formatMissingInputs(warningMissingInputs);
     warnings.push({
       id: `shortage:${item.itemKey}`,
       kind: "shortage",
       severity: "warning",
       title: `${item.displayName} has uncovered inputs`,
-      detail: `Input coverage is ${formatShortageCoveragePercent(item.coveragePercent, 1)}% for the currently placed production sites. Missing ${formatThroughput(item.shortagePerMinute)} / min${missingInputs ? `: ${missingInputs}.` : "."}`,
+      detail: `Input coverage is ${formatShortageCoveragePercent(warningCoveragePercent, 1)}% for the currently placed production sites. Missing ${formatThroughput(warningShortagePerMinute)} / min${missingInputs ? `: ${missingInputs}.` : "."}`,
       itemKey: item.itemKey,
     });
   }

@@ -241,4 +241,44 @@ describe("buildProductionPlanner", () => {
     expect(warning?.detail).toContain("99.9%");
     expect(warning?.detail).toContain("Missing 0.18 / min: Input A (0.18 / min)");
   });
+
+  it("suppresses overview shortage warnings when only proliferator is missing", () => {
+    const output = createImportedItem({
+      item_key: "output-a",
+      display_name: "Output A",
+      imported_throughput_per_minute: 1000,
+      dependencies: [{
+        item_key: "proliferator-3",
+        display_name: "Proliferator 3",
+        dependency_type: "crafted",
+        per_unit_ratio: 0.02,
+        imported_demand_per_minute: 20,
+      }],
+    });
+
+    const data = createBaseData();
+    data.projectImportedItems = [output];
+    data.productionSites = [{
+      id: "site-output",
+      project_id: "project-1",
+      item_key: "output-a",
+      throughput_per_minute: 1000,
+      solar_system_id: "system-1",
+      planet_id: "planet-1",
+      outbound_ils_count: 0,
+      line_divisible_by: null,
+      same_system_warp_item_keys: [],
+      is_finished: 1,
+      created_at: "2026-04-18T08:01:00.000Z",
+    }];
+
+    const planner = buildProductionPlanner(data, "project-1");
+    const summary = planner.itemSummaries.find((entry) => entry.itemKey === "output-a");
+
+    expect(summary?.hasShortage).toBe(true);
+    expect(summary?.missingInputs[0]?.itemKey).toBe("proliferator-3");
+    expect(planner.warnings).not.toContainEqual(expect.objectContaining({
+      id: "shortage:output-a",
+    }));
+  });
 });
