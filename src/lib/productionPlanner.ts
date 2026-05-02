@@ -143,7 +143,7 @@ export type ProductionItemSummary = {
 
 export type ProductionWarning = {
   id: string;
-  kind: "missing-extraction-ils" | "overbooked-extraction-ils" | "overbooked-outbound-ils" | "unfinished-required-site" | "shortage";
+  kind: "missing-extraction-ils" | "overbooked-extraction-ils" | "overbooked-outbound-ils" | "unfinished-production-sites" | "shortage";
   title: string;
   detail: string;
   severity: "warning" | "danger";
@@ -1039,39 +1039,16 @@ function buildWarnings(
     }
   }
 
-  for (const site of data.productionSites.filter((entry) => entry.project_id === projectId && Number(entry.is_finished) !== 1)) {
-    const suppliedAllocations = context.allocations.filter((allocation) => {
-      const producer = context.producers.find((entry) => entry.id === allocation.producerId);
-      return producer?.productionSiteId === site.id && allocation.throughputPerMinute > 0;
-    });
-    if (suppliedAllocations.length === 0) {
-      continue;
-    }
-
-    const importedItem = context.importedItemLookup.get(site.item_key);
-    const consumerNames = new Set(
-      suppliedAllocations.flatMap((allocation) => {
-        const consumer = context.consumers.find((entry) => entry.id === allocation.consumerId);
-        const consumerSite = consumer ? data.productionSites.find((entry) => entry.id === consumer.siteId) : null;
-        const consumerItem = consumerSite ? context.importedItemLookup.get(consumerSite.item_key) : null;
-        return consumerItem ? [consumerItem.display_name] : [];
-      }),
-    );
-    const requiredBy = Array.from(consumerNames).slice(0, 3).join(", ");
-
+  const hasUnfinishedProductionSites = data.productionSites.some((entry) => (
+    entry.project_id === projectId && Number(entry.is_finished) !== 1
+  ));
+  if (hasUnfinishedProductionSites) {
     warnings.push({
-      id: `unfinished-required-site:${site.id}`,
-      kind: "unfinished-required-site",
+      id: "unfinished-production-sites",
+      kind: "unfinished-production-sites",
       severity: "warning",
-      title: `${importedItem?.display_name ?? site.item_key} is planned but required`,
-      detail: requiredBy
-        ? `This production site is not marked finished, but its output is being counted for ${requiredBy}.`
-        : "This production site is not marked finished, but its output is being counted by another placed production site.",
-      itemKey: site.item_key,
-      planetId: site.planet_id,
-      solarSystemId: site.solar_system_id,
-      productionSiteId: site.id,
-      throughputPerMinute: Number(site.throughput_per_minute),
+      title: "Some production sites are not finished",
+      detail: "Not all placed production sites are marked finished yet.",
     });
   }
 

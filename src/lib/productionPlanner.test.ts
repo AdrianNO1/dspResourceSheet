@@ -127,8 +127,8 @@ describe("buildProductionPlanner", () => {
     expect(siteB?.dependencies[0]?.coveragePerMinute).toBe(60);
     expect(siteB?.dependencies[0]?.shortagePerMinute).toBe(0);
     expect(planner.warnings).toContainEqual(expect.objectContaining({
-      id: "unfinished-required-site:site-a",
-      kind: "unfinished-required-site",
+      id: "unfinished-production-sites",
+      kind: "unfinished-production-sites",
       severity: "warning",
     }));
   });

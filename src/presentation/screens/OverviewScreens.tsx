@@ -23,6 +23,7 @@ type ProjectOverviewScreenProps = {
   onOpenWarningTransport: (resourceId: string, targetSystemId: string | null, throughputPerMinute: number | null) => void;
   onOpenProductionSite: (siteId: string) => void;
   onFocusProductionItem: (itemKey: string) => void;
+  onOpenProductionTab: () => void;
   onOpenPlanetLog: (planetId: string) => void;
   onSetRawIlsOverride: (planetId: string, resourceId: string, ilsCount: number) => void;
   onEnableSameSystemWarp: (siteId: string, dependencyItemKey: string) => void;
@@ -42,6 +43,7 @@ export function ProjectOverviewScreen({
   onOpenWarningTransport,
   onOpenProductionSite,
   onFocusProductionItem,
+  onOpenProductionTab,
   onOpenPlanetLog,
   onSetRawIlsOverride,
   onEnableSameSystemWarp,
@@ -129,7 +131,7 @@ export function ProjectOverviewScreen({
   }, [normalizedWarningSearchQuery, productionWarnings]);
   const extractionWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils");
   const outboundWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "overbooked-outbound-ils");
-  const productionStateWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "unfinished-required-site" || warning.kind === "shortage");
+  const productionStateWarnings = filteredProductionWarnings.filter((warning) => warning.kind === "unfinished-production-sites" || warning.kind === "shortage");
 
   function getWarningGroupLabel(warning: ProductionWarning) {
     if (warning.kind === "missing-extraction-ils" || warning.kind === "overbooked-extraction-ils") {
@@ -138,8 +140,8 @@ export function ProjectOverviewScreen({
     if (warning.kind === "overbooked-outbound-ils") {
       return "Factory export";
     }
-    if (warning.kind === "unfinished-required-site") {
-      return "Planned source";
+    if (warning.kind === "unfinished-production-sites") {
+      return "Production";
     }
     return "Input coverage";
   }
@@ -155,8 +157,8 @@ export function ProjectOverviewScreen({
     if (warning.kind === "overbooked-outbound-ils") {
       return "Open the production site to raise outbound ILS or reduce what this site exports.";
     }
-    if (warning.kind === "unfinished-required-site") {
-      return "Mark the site active when it exists in-game, or remember that downstream coverage is currently optimistic.";
+    if (warning.kind === "unfinished-production-sites") {
+      return "Open Production to review placed site status.";
     }
     return "Open the item to inspect which placed sites still need inputs.";
   }
@@ -243,6 +245,11 @@ export function ProjectOverviewScreen({
           {!warning.productionSiteId && warning.itemKey && (
             <button type="button" className="ghost-button" onClick={() => onFocusProductionItem(warning.itemKey ?? "")}>
               Open item
+            </button>
+          )}
+          {warning.kind === "unfinished-production-sites" && (
+            <button type="button" className="ghost-button" onClick={onOpenProductionTab}>
+              Open production
             </button>
           )}
           {warning.planetId && (

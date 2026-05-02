@@ -2787,6 +2787,7 @@ function Workspace() {
               onOpenWarningTransport={openWarningTransport}
               onOpenProductionSite={openWarningProductionSite}
               onFocusProductionItem={focusWarningProductionItem}
+              onOpenProductionTab={() => navigateToView("production")}
               onOpenPlanetLog={openWarningPlanetLog}
               onSetRawIlsOverride={(planetId, resourceId, ilsCount) => void setWarningRawIlsOverride(planetId, resourceId, ilsCount)}
               onEnableSameSystemWarp={(siteId, dependencyItemKey) => void enableWarningSameSystemWarp(siteId, dependencyItemKey)}
