@@ -946,6 +946,8 @@ function buildWarnings(
     if (required - Number(site.outbound_ils_count) > 1e-9) {
       const importedItem = context.importedItemLookup.get(site.item_key);
       const planet = planetLookup.get(site.planet_id);
+      const producer = context.producers.find((entry) => entry.productionSiteId === site.id);
+      const relatedSites = producer ? getWarningRelatedSites(data, context, producer.id) : [];
       warnings.push({
         id: `overbooked-outbound-ils:${site.id}`,
         kind: "overbooked-outbound-ils",
@@ -958,7 +960,8 @@ function buildWarnings(
         productionSiteId: site.id,
         requiredIls: required,
         configuredIls: Number(site.outbound_ils_count),
-        throughputPerMinute: Number(site.throughput_per_minute),
+        throughputPerMinute: relatedSites.reduce((sum, relatedSite) => sum + relatedSite.throughputPerMinute, 0),
+        relatedSites,
       });
     }
   }
