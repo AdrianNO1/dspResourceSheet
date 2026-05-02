@@ -1,5 +1,5 @@
 import { ResourceIcon } from "../../components/ResourceIcon";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { SearchableSelect, type SearchableSelectOption } from "../../components/SearchableSelect";
 import type {
   OverviewViewModel,
@@ -17,6 +17,8 @@ type ProjectOverviewScreenProps = {
   selectedProject: Project | null;
   productionOverview: ProductionOverviewStats;
   productionWarnings: ProductionWarning[];
+  warningSearchQuery: string;
+  setWarningSearchQuery: (query: string) => void;
   onSelectProject: (projectId: string) => void;
   onOpenWarningTransport: (resourceId: string, targetSystemId: string | null, throughputPerMinute: number | null) => void;
   onOpenProductionSite: (siteId: string) => void;
@@ -34,6 +36,8 @@ export function ProjectOverviewScreen({
   selectedProject,
   productionOverview,
   productionWarnings,
+  warningSearchQuery,
+  setWarningSearchQuery,
   onSelectProject,
   onOpenWarningTransport,
   onOpenProductionSite,
@@ -44,7 +48,6 @@ export function ProjectOverviewScreen({
   formatValue,
   formatFixedValue,
 }: ProjectOverviewScreenProps) {
-  const [warningSearchQuery, setWarningSearchQuery] = useState("");
   const normalizedWarningSearchQuery = warningSearchQuery.trim().toLowerCase();
   const filteredProductionWarnings = useMemo(() => {
     if (!normalizedWarningSearchQuery) {

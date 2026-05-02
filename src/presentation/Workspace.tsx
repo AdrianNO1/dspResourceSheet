@@ -417,6 +417,7 @@ function Workspace() {
   const planetResourceExtractionIlsDraftsRef = useRef<Record<string, string>>({});
   const [showAllLedger, setShowAllLedger] = useState(true);
   const [selectedOverviewResourceId, setSelectedOverviewResourceId] = useState("");
+  const [overviewWarningSearchQuery, setOverviewWarningSearchQuery] = useState("");
   const [isOverviewTransportModalOpen, setIsOverviewTransportModalOpen] = useState(false);
   const [overviewTransportTargetSystemId, setOverviewTransportTargetSystemId] = useState("");
   const [overviewTransportThroughputPerMinute, setOverviewTransportThroughputPerMinute] = useState(0);
@@ -2014,7 +2015,6 @@ function Workspace() {
 
   function openWarningProductionSite(siteId: string) {
     openEditProductionSiteModal(siteId);
-    navigateToView("production");
   }
 
   function focusWarningProductionItem(itemKey: string) {
@@ -2781,6 +2781,8 @@ function Workspace() {
               selectedProject={selectedProject}
               productionOverview={productionOverview}
               productionWarnings={productionWarnings}
+              warningSearchQuery={overviewWarningSearchQuery}
+              setWarningSearchQuery={setOverviewWarningSearchQuery}
               onSelectProject={setSelectedProjectId}
               onOpenWarningTransport={openWarningTransport}
               onOpenProductionSite={openWarningProductionSite}
