@@ -1145,7 +1145,13 @@ function Workspace() {
         `${summary.displayName} ${summary.itemKey}`.toLowerCase().includes(normalizedProductionSetupOverviewSearch),
       )
     : productionSetupOverviewRows;
-  const productionSetupCompleteRows = filteredProductionSetupOverviewRows.filter((row) => row.isSetup);
+  const productionSetupCompleteRows = filteredProductionSetupOverviewRows
+    .filter((row) => row.isSetup)
+    .sort((left, right) => {
+      const leftHasInactiveSetup = left.summary.activeSiteCount < left.summary.siteCount;
+      const rightHasInactiveSetup = right.summary.activeSiteCount < right.summary.siteCount;
+      return Number(rightHasInactiveSetup) - Number(leftHasInactiveSetup);
+    });
   const productionSetupMissingRows = filteredProductionSetupOverviewRows.filter((row) => !row.isSetup);
 
   function focusProductionTreeItem(itemKey: string) {
