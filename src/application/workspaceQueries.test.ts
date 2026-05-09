@@ -234,6 +234,50 @@ describe("workspaceQueries", () => {
       REGULAR_MINER_POWER_MW + (2 * PUMP_POWER_MW) + OIL_EXTRACTOR_POWER_MW + 0.36,
       6,
     );
+    expect(view.selectedMapArtificialStarPowerDemandMw).toBeCloseTo(view.selectedMapTotalPowerDemandMw, 6);
+    expect(view.selectedMapDysonSpherePowerDemandMw).toBe(0);
+  });
+
+  it("keeps critical photon power in total demand but out of artificial star demand", () => {
+    const data = createBootstrap();
+    data.projectImportedItems.push({
+      id: "critical-photon-template",
+      project_id: "project-1",
+      item_key: "critical-photon",
+      display_name: "Critical Photon",
+      imported_throughput_per_minute: 6,
+      category: "crafted",
+      machine_count: 1,
+      machine_label: "ray-receiver",
+      belt_label: "Conveyor Belt Mk.I",
+      belt_speed_per_minute: 360,
+      output_belts: 1,
+      recipe: "critical-photon",
+      outputs: "Critical Photon 6",
+      dependencies: [],
+      sort_order: 2,
+    });
+    data.productionSites.push({
+      id: "site-critical-photon",
+      project_id: "project-1",
+      item_key: "critical-photon",
+      throughput_per_minute: 6,
+      solar_system_id: "alpha",
+      planet_id: "alpha-1",
+      outbound_ils_count: 0,
+      line_divisible_by: null,
+      same_system_warp_item_keys: [],
+      is_finished: 1,
+      created_at: "2026-01-07T00:00:00.000Z",
+    });
+    const lookups = buildWorkspaceLookups(data, null);
+
+    const view = buildMapView(data, lookups, { scope: "system", id: "alpha" });
+
+    const nonDysonPowerDemandMw = REGULAR_MINER_POWER_MW + (2 * PUMP_POWER_MW) + OIL_EXTRACTOR_POWER_MW + 0.36;
+    expect(view.selectedMapTotalPowerDemandMw).toBeCloseTo(nonDysonPowerDemandMw + 120, 6);
+    expect(view.selectedMapArtificialStarPowerDemandMw).toBeCloseTo(nonDysonPowerDemandMw, 6);
+    expect(view.selectedMapDysonSpherePowerDemandMw).toBeCloseTo(120, 6);
   });
 
   it("builds project goal rows from the centralized query layer", () => {

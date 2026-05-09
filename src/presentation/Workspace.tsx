@@ -42,6 +42,7 @@ import { parseClusterAddress } from "../lib/dspCluster";
 import {
   getImportedItemExpectedPowerWatts,
   getImportedItemExpectedMachineCount,
+  isDysonSpherePoweredImportedItem,
 } from "../lib/factoriolabCatalog";
 import { buildProductionDraftPreview } from "../lib/productionPlanner";
 import { resolveGameIconPath } from "../lib/gameIcons";
@@ -868,6 +869,8 @@ function Workspace() {
     selectedMapExtraction,
     selectedMapExtractionSiteCount,
     selectedMapTotalPowerDemandMw,
+    selectedMapArtificialStarPowerDemandMw,
+    selectedMapDysonSpherePowerDemandMw,
   } = mapView;
   const filteredMapSystemCards = useMemo(() => {
     const normalizedQuery = normalizeMapSearchText(mapSearchQuery);
@@ -1128,6 +1131,7 @@ function Workspace() {
     productionDraftMachinePlan && selectedProductionTemplate
       ? getImportedItemExpectedPowerWatts(selectedProductionTemplate, productionDraftPreview?.throughputPerMinute)
       : 0;
+  const selectedProductionPowerDrawIsDysonSphere = isDysonSpherePoweredImportedItem(selectedProductionTemplate);
   const allExpandableProductionKeys = Array.from(productionTree.nodesByKey.values())
     .filter((node) => node.inputs.length > 0 || node.usages.length > 0)
     .map((node) => node.itemKey);
@@ -3251,7 +3255,8 @@ function Workspace() {
                               <strong>{selectedProductionEstimatedPowerWatts > 0 ? formatPowerWatts(selectedProductionEstimatedPowerWatts) : "n/a"}</strong>
                               <span>
                                 {selectedProductionProliferatorLevel > 0 ? `${selectedProductionModeLabel} | energy x${formatFixedValue(selectedProductionEnergyMultiplier, 2)}` : "No proliferator energy bonus"}
-                                {selectedProductionEstimatedPowerWatts > 0 ? ` | ${formatFixedValue(selectedProductionEstimatedPowerWatts / 144_000_000, 2)} artificial stars` : ""}
+                                {selectedProductionEstimatedPowerWatts > 0 && !selectedProductionPowerDrawIsDysonSphere ? ` | ${formatFixedValue(selectedProductionEstimatedPowerWatts / 144_000_000, 2)} artificial stars` : ""}
+                                {selectedProductionEstimatedPowerWatts > 0 && selectedProductionPowerDrawIsDysonSphere ? " | sphere/swarm draw" : ""}
                               </span>
                             </div>
                           </div>
@@ -3948,7 +3953,8 @@ function Workspace() {
                     <article className="map-stat-card">
                       <span>Total power demand</span>
                       <strong>
-                        {formatFixedValue(selectedMapTotalPowerDemandMw / 1_000, 2)} GW · {formatArtificialStarsNeeded(selectedMapTotalPowerDemandMw)}
+                        {formatFixedValue(selectedMapTotalPowerDemandMw / 1_000, 2)} GW · {formatArtificialStarsNeeded(selectedMapArtificialStarPowerDemandMw)}
+                        {selectedMapDysonSpherePowerDemandMw > 0 ? ` · ${formatFixedValue(selectedMapDysonSpherePowerDemandMw / 1_000, 2)} GW sphere/swarm` : ""}
                       </strong>
                     </article>
                   </div>

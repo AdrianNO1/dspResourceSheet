@@ -79,12 +79,18 @@ function getDisplayName(value: string, fallback: string) {
   return getCanonicalResourceReference(displayName, displayName)?.displayName ?? displayName;
 }
 
+const dysonSpherePoweredItemKeys = new Set(["critical-photon"]);
+
 const proliferatorBonusByLevel: Record<number, { energyMultiplier: number; speedMultiplier: number; outputMultiplier: number }> = {
   0: { energyMultiplier: 1, speedMultiplier: 1, outputMultiplier: 1 },
   1: { energyMultiplier: 1.3, speedMultiplier: 1.25, outputMultiplier: 1.125 },
   2: { energyMultiplier: 1.7, speedMultiplier: 1.5, outputMultiplier: 1.2 },
   3: { energyMultiplier: 2.5, speedMultiplier: 2, outputMultiplier: 1.25 },
 };
+
+export function isDysonSpherePoweredImportedItem(importedItem: ProjectImportedItem | null) {
+  return importedItem ? dysonSpherePoweredItemKeys.has(normalizeKey(importedItem.item_key)) : false;
+}
 
 function getImportedItemProliferatorLevel(importedItem: ProjectImportedItem | null): 0 | 1 | 2 | 3 {
   if (!importedItem) {

@@ -3,6 +3,7 @@ import {
   getFactorioLabReference,
   getImportedItemExpectedPowerWatts,
   inferImportedItemProliferatorUsage,
+  isDysonSpherePoweredImportedItem,
 } from "../lib/factoriolabCatalog";
 import { getSystemDistanceLy as getGeneratedSystemDistanceLy } from "../lib/dspCluster";
 import { sortByRecentId } from "../lib/recentSort";
@@ -211,6 +212,8 @@ export type MapViewModel = {
   selectedMapExtraction: ExtractionView;
   selectedMapExtractionSiteCount: number;
   selectedMapTotalPowerDemandMw: number;
+  selectedMapArtificialStarPowerDemandMw: number;
+  selectedMapDysonSpherePowerDemandMw: number;
 };
 
 export type ProductionTree = {
@@ -755,14 +758,27 @@ export function buildMapView(
     data.oilExtractors
       .filter((site) => selectedMapPlanetIdSet.has(site.planet_id))
       .length * OIL_EXTRACTOR_POWER_MW;
-  const selectedMapProductionPowerDemandMw =
-    data.productionSites
-      .filter((site) => selectedMapPlanetIdSet.has(site.planet_id))
-      .reduce((sum, site) => {
+  const selectedMapProductionPowerDemand = data.productionSites
+    .filter((site) => selectedMapPlanetIdSet.has(site.planet_id))
+    .reduce(
+      (totals, site) => {
         const importedItem =
           data.projectImportedItems.find((item) => item.project_id === site.project_id && item.item_key === site.item_key) ?? null;
-        return sum + (getImportedItemExpectedPowerWatts(importedItem, Number(site.throughput_per_minute)) / 1_000_000);
-      }, 0);
+        const powerDemandMw = getImportedItemExpectedPowerWatts(importedItem, Number(site.throughput_per_minute)) / 1_000_000;
+        if (isDysonSpherePoweredImportedItem(importedItem)) {
+          totals.dysonSpherePowerDemandMw += powerDemandMw;
+        } else {
+          totals.artificialStarPowerDemandMw += powerDemandMw;
+        }
+        totals.totalPowerDemandMw += powerDemandMw;
+        return totals;
+      },
+      {
+        totalPowerDemandMw: 0,
+        artificialStarPowerDemandMw: 0,
+        dysonSpherePowerDemandMw: 0,
+      },
+    );
 
   return {
     mapSystemCards,
@@ -772,7 +788,10 @@ export function buildMapView(
     selectedMapPlanetIds,
     selectedMapExtraction,
     selectedMapExtractionSiteCount,
-    selectedMapTotalPowerDemandMw: selectedMapExtractionPowerDemandMw + selectedMapProductionPowerDemandMw,
+    selectedMapTotalPowerDemandMw: selectedMapExtractionPowerDemandMw + selectedMapProductionPowerDemand.totalPowerDemandMw,
+    selectedMapArtificialStarPowerDemandMw:
+      selectedMapExtractionPowerDemandMw + selectedMapProductionPowerDemand.artificialStarPowerDemandMw,
+    selectedMapDysonSpherePowerDemandMw: selectedMapProductionPowerDemand.dysonSpherePowerDemandMw,
   };
 }
 
